@@ -30,6 +30,9 @@
         th { position: sticky; top: 0; background: #f8fafc; font-weight: 600; }
         input[type="number"] { width: 78px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; text-align: right; }
         .btn-reset { margin-top: 12px; padding: 8px 14px; background: #e2e8f0; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; color: #475569; }
+        .btn-sessione { margin-top: 12px; margin-left: 8px; padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; color: white; }
+        .btn-scarica { background: #2563eb; }
+        .btn-carica { background: #d97706; }
     </style>
 </head>
 <body>
@@ -68,6 +71,8 @@
                 </table>
             </div>
             <button class="btn-reset" onclick="resetInput()">Ripristina valori originali</button>
+            <button class="btn-sessione btn-scarica" onclick="scaricaSessione()">Scarica sessione</button>
+            <button class="btn-sessione btn-carica" onclick="apriCaricaSessione()">Carica sessione</button>
         </div>
     </div>
 </div>
@@ -104,9 +109,13 @@
                 </table>
             </div>
             <button class="btn-reset" onclick="resetOutput()">Ripristina valori originali</button>
+            <button class="btn-sessione btn-scarica" onclick="scaricaSessione()">Scarica sessione</button>
+            <button class="btn-sessione btn-carica" onclick="apriCaricaSessione()">Carica sessione</button>
         </div>
     </div>
 </div>
+
+<input type="file" id="file-sessione" accept="application/json,.json" style="display:none" onchange="caricaSessione(event)">
 
 <script>
     // --- STATO PAGINA 1 (INPUT) ---
@@ -267,6 +276,75 @@
         currOutput = JSON.parse(JSON.stringify(origOutput));
         renderTabellaOutput();
         aggiornaGraficiOutput();
+    }
+
+    // ================= GESTIONE SESSIONE (SCARICA / CARICA) =================
+    function scaricaSessione() {
+        const sessione = {
+            app: 'dojo-data-analytics',
+            versione: 1,
+            salvatoIl: new Date().toISOString(),
+            input: currInput,
+            output: currOutput
+        };
+        const blob = new Blob([JSON.stringify(sessione, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const ts = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+        a.href = url;
+        a.download = 'sessione-dojo-' + ts + '.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    function apriCaricaSessione() {
+        const input = document.getElementById('file-sessione');
+        input.value = '';
+        input.click();
+    }
+
+    function validaSessione(d) {
+        if (!d || typeof d !== 'object' || !d.input || !d.output) return false;
+        const catsIn = ['Social', 'Dibattito', 'Gazebo'];
+        for (const cat of catsIn) {
+            const c = d.input[cat];
+            if (!c || !Array.isArray(c.conteggi) || !Array.isArray(c.ponderazioni)) return false;
+            if (c.conteggi.length !== fattoriInput.length || c.ponderazioni.length !== fattoriInput.length) return false;
+            if (!c.conteggi.every(v => isFinite(v)) || !c.ponderazioni.every(v => isFinite(v))) return false;
+        }
+        const gruppiOut = ['Metriche Social', 'Contatto Pubblico'];
+        for (const g of gruppiOut) {
+            const o = d.output[g];
+            if (!o || !Array.isArray(o.etichette) || !Array.isArray(o.conteggi) || !Array.isArray(o.standard)) return false;
+            if (o.conteggi.length !== o.etichette.length || o.standard.length !== o.etichette.length) return false;
+            if (!o.conteggi.every(v => isFinite(v)) || !o.standard.every(v => isFinite(v))) return false;
+        }
+        return true;
+    }
+
+    function caricaSessione(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const dati = JSON.parse(e.target.result);
+                if (!validaSessione(dati)) throw new Error('struttura non valida');
+                currInput = JSON.parse(JSON.stringify(dati.input));
+                currOutput = JSON.parse(JSON.stringify(dati.output));
+                renderTabellaInput();
+                aggiornaRadar();
+                renderTabellaOutput();
+                aggiornaGraficiOutput();
+                alert('Sessione caricata correttamente.');
+            } catch (err) {
+                alert('Impossibile caricare la sessione: file non valido o corrotto.');
+            }
+        };
+        reader.onerror = function() { alert('Errore di lettura del file.'); };
+        reader.readAsText(file);
     }
 
     // Avvio iniziale
